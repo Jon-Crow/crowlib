@@ -9,8 +9,17 @@ static vpiHandle sig_clk     = NULL;
 static vpiHandle sig_tx_data = NULL;
 static vpiHandle sig_tx_en   = NULL;
 
-static unsigned char pkt_buff[MAX_PACKET_SIZE];
-static int           pkt_idx = 0;
+static u_char pkt_buff[MAX_PACKET_SIZE];
+static int    pkt_idx = 0;
+
+static void send_packet()
+{
+  if(pcap_sendpacket(pcap, pkt_buff, pkt_idx))
+    vpi_printf("Error sending packet: %s\n", pcap_geterr(pcap));
+  else
+    vpi_printf("Packet sent (%0d bytes)\n", pkt_idx);
+  pkt_idx = 0;
+}
 
 static PLI_INT32 on_clock_edge(p_cb_data cb_data)
 {
@@ -40,14 +49,12 @@ static PLI_INT32 on_clock_edge(p_cb_data cb_data)
 
       s_vpi_value data_val = { .format = vpiIntVal };
       vpi_get_value(sig_tx_data, &data_val);
-      unsigned char data = (unsigned char)data_val.value.integer;
+      u_char data = (u_char)data_val.value.integer;
       pkt_buff[pkt_idx] = data;
       pkt_idx++;
     }
     else if(prev_en == 1)
-    {
-      vpi_printf("Packet received!\n");
-    }
+      send_packet();
 
     prev_en = cur_en;
   }

@@ -12,7 +12,7 @@ end entity udp_xcvr_tb;
 
 architecture udp_xcvr_tb_arch of udp_xcvr_tb is
 
-  constant K_MAC_ADDRESS : t_mac_addr := x"FC9D050293FA";
+  constant K_MAC_ADDRESS : t_mac_addr := x"FC9D050293FB";
   constant K_PACKET_DATA : t_byte_arr := f_hex_file_read("udp_payload.txt");
 
   signal clk            : std_logic;
@@ -64,7 +64,7 @@ begin
     frag_off  => (others => '0'),
     ttl       => x"80",
     protocol  => K_IPV4_PROTOCOL_UDP,
-    checksum  => (others => '0'),
+    checksum  => x"6587",
     src_addr  => (others => '0'),
     dst_addr  => (others => '1')
   );
@@ -73,7 +73,7 @@ begin
     src_port => x"0044",
     dst_port => x"0043",
     length   => x"0134",
-    checksum => x"F236"
+    checksum => x"FDF7"
   );
 
   process
