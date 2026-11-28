@@ -54,3 +54,14 @@ void add_cb(PLI_INT32 reason, PLI_INT32 (*fn)(p_cb_data), vpiHandle obj, PLI_BYT
   if (vpi_register_cb(&cb) == NULL)
     vpi_printf("VPI: failed to register callback %d\n", (int)reason);
 }
+
+bool logic_low(char ch)
+{
+  return ch == '0' || ch == 'L';
+}
+
+bool logic_high(char ch)
+{
+  return ch == '1' || ch == 'H';
+}
+

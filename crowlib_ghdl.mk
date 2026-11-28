@@ -1,6 +1,11 @@
 CROWLIB_PATH ?= .
+OLO_PATH ?= $(CROWLIB_PATH)/../open-logic
 SDL_PATH ?= C:/SDL/install
+NPCAP_PATH ?= C:/npcap
 GCC ?= C:/msys64/ucrt64/bin/gcc.exe
+
+olo:
+	python $(OLO_PATH)/tools/yosys/compile_olo.py
 
 analyze::
 	ghdl -a --std=08 --work=crowlib $(CROWLIB_PATH)/modules/common_pkg.vhd                                        \
@@ -21,7 +26,8 @@ analyze::
                                   $(CROWLIB_PATH)/modules/network/tx_header/hdl/tx_eth2_header.vhd              \
                                   $(CROWLIB_PATH)/modules/network/tx_header/hdl/tx_ipv4_header.vhd              \
                                   $(CROWLIB_PATH)/modules/network/tx_header/hdl/tx_udp_header.vhd               \
-                                  $(CROWLIB_PATH)/modules/network/tx_header/hdl/tx_dhcp_header.vhd
+                                  $(CROWLIB_PATH)/modules/network/tx_header/hdl/tx_dhcp_header.vhd              \
+                                  $(CROWLIB_PATH)/modules/network/udp_xcvr/hdl/udp_xcvr.vhd
 
 plugin_common:
 	ghdl --vpi-compile $(GCC) -c $(CROWLIB_PATH)/plugins/common.c -o common.o
@@ -34,7 +40,8 @@ plugin_display: plugin_common
 	ghdl --vpi-link $(GCC) common.o sim_display.o -L$(SDL_PATH)/lib -lSDL3 -o sim_display.vpi
 
 plugin_network: plugin_common
-	ghdl --vpi-compile $(GCC) -c $(CROWLIB_PATH)/plugins/sim_network/sim_network.c \
+	ghdl --vpi-compile $(GCC) -I$(NPCAP_PATH)/include                              \
+                            -c $(CROWLIB_PATH)/plugins/sim_network/sim_network.c \
                             -o sim_network.o
 	ghdl --vpi-link $(GCC) common.o sim_network.o -o sim_network.vpi
 

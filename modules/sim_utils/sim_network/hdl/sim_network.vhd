@@ -21,6 +21,9 @@ entity sim_network is
 end entity sim_network;
 
 architecture sim_network_arch of sim_network is
+
+  signal vpi_tag_sim_network : std_logic := '1';
+
 begin
 
 end architecture sim_network_arch;
