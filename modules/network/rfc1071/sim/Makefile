@@ -1,0 +1,18 @@
+CROWLIB_PATH ?= ../../../..
+
+include $(CROWLIB_PATH)/crowlib_ghdl.mk
+
+clean:
+	del *.cf *.ghw *.o *.exe *.vpi *.dll
+
+analyze::
+	ghdl -a --std=08 rfc1071_tb.vhd
+
+compile: analyze
+	ghdl -e --std=08 -frelaxed rfc1071_tb
+
+sim:
+	ghdl -r --std=08 rfc1071_tb --ieee-asserts=disable-at-0 --wave=wave.ghw
+
+view:
+	gtkwave -a wave.gtkw wave.ghw

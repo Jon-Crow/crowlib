@@ -85,11 +85,31 @@ package common_pkg is
   type t_pos_array_2d is array (natural range <>) of t_pos_array;
   type t_time_arr_2d  is array (natural range <>) of t_time_arr;
 
-  function f_rand_slv (
-    width : natural;
-    seed  : positive;
-    salt  : positive
+  function f_pad (
+    slv_in : std_logic_vector;
+    width  : natural
   ) return std_logic_vector;
+
+  function f_slv_to_arr (
+    slv        : std_logic_vector;
+    elem_width : natural
+  ) return t_slv_arr;
+
+  function f_slv_to_byte_arr (
+    slv : std_logic_vector
+  ) return t_byte_arr;
+
+  function f_slv_to_word_arr (
+    slv : std_logic_vector
+  ) return t_word_arr;
+
+  function f_slv_to_dword_arr (
+    slv : std_logic_vector
+  ) return t_dword_arr;
+
+  function f_slv_to_qword_arr (
+    slv : std_logic_vector
+  ) return t_qword_arr;
 
   function f_count_ones_slv (
     slv : std_logic_vector
@@ -107,27 +127,68 @@ end package common_pkg;
 
 package body common_pkg is
 
-  function f_rand_slv (
-    width : natural;
-    seed  : positive;
-    salt  : positive
+  function f_pad (
+    slv_in : std_logic_vector;
+    width  : natural
   ) return std_logic_vector is
-    variable s1    : positive                           := seed; -- Not sure why I have to do this
-    variable s2    : positive                           := salt; -- Not sure why I have to do this
-    variable r     : real                               := 0.0;
-    variable rand  : std_logic_vector(width-1 downto 0) := (others => '0');
+    variable slv_out : std_logic_vector(width-1 downto 0) := (others => '0');
   begin
-    for i in 0 to 15 loop
-      uniform(s1, s2, r);
+    if(width >= slv_in'length) then
+      slv_out(slv_in'length-1 downto 0) := slv_in;
+    else
+      slv_out := slv_in(width-1 downto 0);
+    end if;
+
+    return slv_out;
+  end function f_pad;
+
+  function f_slv_to_arr (
+    slv        : std_logic_vector;
+    elem_width : natural
+  ) return t_slv_arr is
+    constant K_NUM_ELEMS : natural := integer(ceil(real(slv'length)/real(elem_width)));
+
+    variable pad : std_logic_vector(K_NUM_ELEMS*elem_width-1 downto 0)  := f_pad(slv, K_NUM_ELEMS*elem_width);
+    variable arr : t_slv_arr(0 to K_NUM_ELEMS-1)(elem_width-1 downto 0) := (others => (others => '0'));
+  begin
+    for i in 0 to K_NUM_ELEMS-1 loop
+      arr(i) := pad((i+1)*elem_width-1 downto i*elem_width);
     end loop;
     
-    for i in 0 to width-1 loop
-      uniform(s1, s2, r);
-      rand(i) := '1' when r < 0.5 else '0';
-    end loop;
-    
-    return rand;
-  end function f_rand_slv;
+    return arr;
+  end function f_slv_to_arr;
+
+  function f_slv_to_byte_arr (
+    slv : std_logic_vector
+  ) return t_byte_arr is
+    constant K_SLV_ARR : t_slv_arr(open)(K_BYTE_WIDTH-1 downto 0) := f_slv_to_arr(slv, K_BYTE_WIDTH);
+  begin
+    return t_byte_arr(K_SLV_ARR);
+  end function f_slv_to_byte_arr;
+
+  function f_slv_to_word_arr (
+    slv : std_logic_vector
+  ) return t_word_arr is
+    constant K_SLV_ARR : t_slv_arr(open)(K_WORD_WIDTH-1 downto 0) := f_slv_to_arr(slv, K_WORD_WIDTH);
+  begin
+    return t_word_arr(K_SLV_ARR);
+  end function f_slv_to_word_arr;
+
+  function f_slv_to_dword_arr (
+    slv : std_logic_vector
+  ) return t_dword_arr is
+    constant K_SLV_ARR : t_slv_arr(open)(K_DWORD_WIDTH-1 downto 0) := f_slv_to_arr(slv, K_DWORD_WIDTH);
+  begin
+    return t_dword_arr(K_SLV_ARR);
+  end function f_slv_to_dword_arr;
+
+  function f_slv_to_qword_arr (
+    slv : std_logic_vector
+  ) return t_qword_arr is
+    constant K_SLV_ARR : t_slv_arr(open)(K_QWORD_WIDTH-1 downto 0) := f_slv_to_arr(slv, K_QWORD_WIDTH);
+  begin
+    return t_qword_arr(K_SLV_ARR);
+  end function f_slv_to_qword_arr;
 
   function f_count_ones_slv (
     slv : std_logic_vector

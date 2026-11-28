@@ -18,6 +18,7 @@ analyze::
                                   $(CROWLIB_PATH)/modules/sim_utils/sim_network/hdl/sim_network.vhd             \
                                   $(CROWLIB_PATH)/modules/misc/cellular_automata/hdl/cellular_automata_grid.vhd \
                                   $(CROWLIB_PATH)/modules/display/vga_master/hdl/vga_master.vhd                 \
+                                  $(CROWLIB_PATH)/modules/network/rfc1071/hdl/rfc1071.vhd                       \
                                   $(CROWLIB_PATH)/modules/network/rx_header/hdl/rx_header.vhd                   \
                                   $(CROWLIB_PATH)/modules/network/rx_header/hdl/rx_eth2_header.vhd              \
                                   $(CROWLIB_PATH)/modules/network/rx_header/hdl/rx_ipv4_header.vhd              \
