@@ -2,17 +2,17 @@ CROWLIB_PATH ?= ../../../..
 
 include $(CROWLIB_PATH)/crowlib_ghdl.mk
 
-clean:
+clean::
 	del *.cf *.ghw *.o *.exe *.vpi *.dll
 
 analyze::
-	ghdl -a --std=08 tx_header_tb.vhd
+	ghdl -a --std=08 --workdir=$(WORK_PATH_ABS) -P$(WORK_PATH_ABS) tx_header_tb.vhd
 
 compile: analyze
-	ghdl -e --std=08 tx_header_tb
+	ghdl -e --std=08 --workdir=$(WORK_PATH_ABS) -P$(WORK_PATH_ABS) tx_header_tb
 
 sim:
-	ghdl -r --std=08 tx_header_tb --ieee-asserts=disable-at-0 --wave=wave.ghw
+	ghdl -r --std=08 --workdir=$(WORK_PATH_ABS) -P$(WORK_PATH_ABS) tx_header_tb --ieee-asserts=disable-at-0 --wave=wave.ghw
 
 view:
 	gtkwave -a wave.gtkw wave.ghw

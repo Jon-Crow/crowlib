@@ -12,17 +12,17 @@ V_BACK_PORCH  ?= 35
 
 include $(CROWLIB_PATH)/crowlib_ghdl.mk
 
-clean:
+clean::
 	del *.cf *.fst *.o *.exe *.vpi *.dll
 
 analyze::
-	ghdl -a --std=08 vga_master_tb.vhd
+	ghdl -a --std=08 --workdir=$(WORK_PATH_ABS) -P$(WORK_PATH_ABS) vga_master_tb.vhd
 
 compile: analyze
-	ghdl -e --std=08 vga_master_tb
+	ghdl -e --std=08 --workdir=$(WORK_PATH_ABS) -P$(WORK_PATH_ABS) vga_master_tb
 
 sim:
-	ghdl -r --std=08 vga_master_tb          \
+	ghdl -r --std=08 --workdir=$(WORK_PATH_ABS) -P$(WORK_PATH_ABS) vga_master_tb \
        -gG_WIDTH=$(WIDTH)                 \
        -gG_HEIGHT=$(HEIGHT)               \
        -gG_RGB_WIDTH=$(RGB_WIDTH)         \
