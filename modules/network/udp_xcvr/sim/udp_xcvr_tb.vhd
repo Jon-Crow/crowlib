@@ -15,8 +15,9 @@ end entity udp_xcvr_tb;
 
 architecture udp_xcvr_tb_arch of udp_xcvr_tb is
 
-  constant K_MAC_ADDRESS : t_mac_addr := x"FC9D050293FB";
-  constant K_PACKET_DATA : t_byte_arr := f_hex_file_read("udp_payload.txt");
+  constant K_MAC_ADDRESS    : t_mac_addr := x"FC9D050293FB";
+  constant K_TX_PACKET_DATA : t_byte_arr := f_hex_file_read("tx_payload.txt");
+  constant K_RX_PACKET_DATA : t_byte_arr := f_hex_file_read("rx_payload.txt");
 
   signal clk            : std_logic;
   signal rst            : std_logic;
@@ -116,9 +117,9 @@ begin
 
     data_in_valid <= '1';
 
-    for i in 0 to K_PACKET_DATA'length-1 loop
-      data_in <= K_PACKET_DATA(i);
-      if(i = K_PACKET_DATA'length-1) then
+    for i in 0 to K_TX_PACKET_DATA'length-1 loop
+      data_in <= K_TX_PACKET_DATA(i);
+      if(i = K_TX_PACKET_DATA'length-1) then
         data_in_last <= '1';
       else
         data_in_last <= '0';
@@ -139,8 +140,8 @@ begin
     for x in 0 to 7 loop
       eth_rx_valid <= '1';
 
-      for i in 0 to K_PACKET_DATA'length-1 loop
-        eth_rx_data <= K_PACKET_DATA(i);
+      for i in 0 to K_RX_PACKET_DATA'length-1 loop
+        eth_rx_data <= K_RX_PACKET_DATA(i);
         wait until rising_edge(clk) and eth_rx_ready = '1';
       end loop;
 

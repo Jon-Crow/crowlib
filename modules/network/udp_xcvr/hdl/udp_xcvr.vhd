@@ -106,6 +106,11 @@ architecture udp_xcvr_arch of udp_xcvr is
   signal rx_fifo_out_data    : t_byte;
   signal rx_fifo_out_last    : std_logic;
 
+  signal header_rx           : t_header;
+  signal eth2_hdr_rx_slv     : t_eth2_header_slv;
+  signal ipv4_hdr_rx_slv     : t_ipv4_header_slv;
+  signal udp_hdr_rx_slv      : t_udp_header_slv;
+
 begin
 
   ----------------------------------------------------------------------------------------------------
@@ -323,13 +328,21 @@ begin
       data_in_last   => rx_fifo_out_last,
       data_in_ready  => rx_fifo_out_ready,
 
-      data_out       => open,
-      data_out_valid => open,
-      data_out_last  => open,
+      data_out       => data_out,
+      data_out_valid => data_out_valid,
+      data_out_last  => data_out_last,
       data_out_ready => data_out_ready,
 
-      header_out     => open
+      header_out     => header_rx
   );
+
+  eth2_hdr_rx_slv <= header_rx(                    K_HEADER_WIDTH-1 downto                     K_HEADER_WIDTH-K_ETH2_HEADER_WIDTH);
+  ipv4_hdr_rx_slv <= header_rx(K_HEADER_WIDTH-K_ETH2_HEADER_WIDTH-1 downto K_HEADER_WIDTH-K_ETH2_HEADER_WIDTH-K_IPV4_HEADER_WIDTH);
+  udp_hdr_rx_slv  <= header_rx(                K_UDP_HEADER_WIDTH-1 downto                                                      0);
+
+  eth2_hdr_rx <= f_slv_to_eth2_header(eth2_hdr_rx_slv);
+  ipv4_hdr_rx <= f_slv_to_ipv4_header(ipv4_hdr_rx_slv);
+  udp_hdr_rx  <= f_slv_to_udp_header (udp_hdr_rx_slv );
 
   s_regs : process(clk)
   begin
