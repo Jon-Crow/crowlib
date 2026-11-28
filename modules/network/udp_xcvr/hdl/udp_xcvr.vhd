@@ -117,4 +117,6 @@ begin
       FreeWords     => open
   );
 
+  eth_tx_err <= '0'; --FIX ME
+
 end architecture udp_xcvr_arch;

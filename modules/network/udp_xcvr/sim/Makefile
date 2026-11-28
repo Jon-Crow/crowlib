@@ -12,7 +12,7 @@ compile: analyze
 	ghdl -e --std=08 -frelaxed udp_xcvr_tb
 
 sim:
-	ghdl -r --std=08 udp_xcvr_tb --ieee-asserts=disable-at-0 --wave=wave.ghw
+	ghdl -r --std=08 udp_xcvr_tb --ieee-asserts=disable-at-0 --wave=wave.ghw --vpi=sim_network.vpi
 
 view:
 	gtkwave -a wave.gtkw wave.ghw

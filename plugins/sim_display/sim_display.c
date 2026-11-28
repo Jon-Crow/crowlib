@@ -246,6 +246,8 @@ static PLI_INT32 on_end(p_cb_data cb)
     SDL_DestroyWindow(win);
   SDL_Quit();
   vpi_printf("VPI: end of simulation\n");
+
+  return 0;
 }
 
 static void entry(void)

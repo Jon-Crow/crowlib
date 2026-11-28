@@ -166,4 +166,19 @@ begin
       eth_rx_ready   => eth_rx_ready
   );
 
+  u_sim_net : entity crowlib.sim_network
+    port map (
+      clk            => clk,
+      rst            => rst,
+
+      eth_tx_data    => eth_tx_data,
+      eth_tx_err     => eth_tx_err,
+      eth_tx_en      => eth_tx_en,
+
+      eth_rx_data    => open,
+      eth_rx_err     => open,
+      eth_rx_valid   => open,
+      eth_rx_ready   => '1'
+  );
+
 end architecture udp_xcvr_tb_arch;
