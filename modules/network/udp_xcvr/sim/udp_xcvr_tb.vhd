@@ -12,6 +12,9 @@ end entity udp_xcvr_tb;
 
 architecture udp_xcvr_tb_arch of udp_xcvr_tb is
 
+  constant K_MAC_ADDRESS : t_mac_addr := x"FC9D050293FA";
+  constant K_PACKET_DATA : t_byte_arr := f_hex_file_read("udp_payload.txt");
+
   signal clk            : std_logic;
   signal rst            : std_logic;
 
@@ -44,11 +47,79 @@ architecture udp_xcvr_tb_arch of udp_xcvr_tb is
 
 begin
 
+  eth2_hdr_in <= (
+    dst_addr => x"FFFFFFFFFFFF",
+    src_addr => K_MAC_ADDRESS,
+    eth_type => K_ETH2_TYPE_IPV4
+  );
+
+  ipv4_hdr_in <= (
+    version   => x"4",
+    hdr_len   => x"5",
+    dscp      => (others => '0'),
+    ecn       => (others => '0'),
+    total_len => x"0148",
+    id        => x"D41E",
+    flags     => (others => '0'),
+    frag_off  => (others => '0'),
+    ttl       => x"80",
+    protocol  => K_IPV4_PROTOCOL_UDP,
+    checksum  => (others => '0'),
+    src_addr  => (others => '0'),
+    dst_addr  => (others => '1')
+  );
+
+  udp_hdr_in  <= (
+    src_port => x"0044",
+    dst_port => x"0043",
+    length   => x"0134",
+    checksum => x"F236"
+  );
+
   process
   begin
-    for i in 0 to 999 loop
+    for i in 0 to 9999 loop
       wait until rising_edge(clk);
     end loop;
+    finish;
+  end process;
+
+  process
+    variable pkt_idx : natural := 0;
+  begin
+    wait until falling_edge(rst);
+
+    data_in       <= (others => '0');
+    data_in_valid <= '0';
+    data_in_last  <= '0';
+
+    for i in 0 to 31 loop
+      wait until rising_edge(clk);
+    end loop;
+
+    data_in_valid <= '1';
+
+    for i in 0 to K_PACKET_DATA'length-1 loop
+      data_in <= K_PACKET_DATA(pkt_idx);
+      if(i = K_PACKET_DATA'length-1) then
+        data_in_last <= '1';
+      else
+        data_in_last <= '0';
+      end if;
+      wait until rising_edge(clk) and data_in_ready = '1';
+      pkt_idx := pkt_idx+1;
+    end loop;
+
+    data_in       <= (others => '0');
+    data_in_valid <= '0';
+    data_in_last  <= '0';
+
+    wait until falling_edge(eth_tx_en);
+
+    for i in 0 to 31 loop
+      wait until rising_edge(clk);
+    end loop;
+
     finish;
   end process;
 
