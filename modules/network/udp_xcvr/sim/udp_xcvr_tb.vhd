@@ -81,20 +81,34 @@ begin
 
   process
   begin
-    for i in 0 to 9999 loop
+    for i in 0 to 99999 loop
       wait until rising_edge(clk);
     end loop;
     finish;
   end process;
 
   process
-    variable pkt_idx : natural := 0;
+  begin
+    data_out_ready <= '0';
+    wait until falling_edge(eth_rx_ready);
+    for i in 0 to 15 loop
+      wait until rising_edge(clk);
+    end loop;
+    data_out_ready <= '1';
+    wait;
+  end process;
+
+  process
   begin
     wait until falling_edge(rst);
 
     data_in       <= (others => '0');
     data_in_valid <= '0';
     data_in_last  <= '0';
+
+    eth_rx_data  <= (others => '0');
+    eth_rx_err   <= '0';
+    eth_rx_valid <= '0';
 
     for i in 0 to 31 loop
       wait until rising_edge(clk);
@@ -103,14 +117,13 @@ begin
     data_in_valid <= '1';
 
     for i in 0 to K_PACKET_DATA'length-1 loop
-      data_in <= K_PACKET_DATA(pkt_idx);
+      data_in <= K_PACKET_DATA(i);
       if(i = K_PACKET_DATA'length-1) then
         data_in_last <= '1';
       else
         data_in_last <= '0';
       end if;
       wait until rising_edge(clk) and data_in_ready = '1';
-      pkt_idx := pkt_idx+1;
     end loop;
 
     data_in       <= (others => '0');
@@ -120,6 +133,27 @@ begin
     wait until falling_edge(eth_tx_en);
 
     for i in 0 to 31 loop
+      wait until rising_edge(clk);
+    end loop;
+
+    for x in 0 to 7 loop
+      eth_rx_valid <= '1';
+
+      for i in 0 to K_PACKET_DATA'length-1 loop
+        eth_rx_data <= K_PACKET_DATA(i);
+        wait until rising_edge(clk) and eth_rx_ready = '1';
+      end loop;
+
+      eth_rx_data  <= (others => '0');
+      eth_rx_err   <= '0';
+      eth_rx_valid <= '0';
+
+      for i in 0 to 7 loop
+        wait until rising_edge(clk);
+      end loop;
+    end loop;
+
+    for i in 0 to 999 loop
       wait until rising_edge(clk);
     end loop;
 
@@ -141,9 +175,9 @@ begin
       clk            => clk,
       rst            => rst,
 
-      eth2_hdr_in    => eth2_hdr_in,
-      ipv4_hdr_in    => ipv4_hdr_in,
-      udp_hdr_in     => udp_hdr_in,
+      eth2_hdr_tx    => eth2_hdr_in,
+      ipv4_hdr_tx    => ipv4_hdr_in,
+      udp_hdr_tx     => udp_hdr_in,
       calc_checksum  => '1',
 
       data_in        => data_in,
@@ -151,9 +185,9 @@ begin
       data_in_last   => data_in_last,
       data_in_ready  => data_in_ready,
 
-      eth2_hdr_out   => eth2_hdr_out,
-      ipv4_hdr_out   => ipv4_hdr_out,
-      udp_hdr_out    => udp_hdr_out,
+      eth2_hdr_rx    => eth2_hdr_out,
+      ipv4_hdr_rx    => ipv4_hdr_out,
+      udp_hdr_rx     => udp_hdr_out,
 
       data_out       => data_out,
       data_out_valid => data_out_valid,

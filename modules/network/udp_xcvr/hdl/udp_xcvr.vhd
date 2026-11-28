@@ -11,9 +11,9 @@ entity udp_xcvr is
     clk            : in  std_logic;
     rst            : in  std_logic;
 
-    eth2_hdr_in    : in  t_eth2_header;
-    ipv4_hdr_in    : in  t_ipv4_header;
-    udp_hdr_in     : in  t_udp_header;
+    eth2_hdr_tx    : in  t_eth2_header;
+    ipv4_hdr_tx    : in  t_ipv4_header;
+    udp_hdr_tx     : in  t_udp_header;
     calc_checksum  : in  std_logic;
 
     data_in        : in  t_byte;
@@ -21,9 +21,9 @@ entity udp_xcvr is
     data_in_last   : in  std_logic;
     data_in_ready  : out std_logic;
 
-    eth2_hdr_out   : out t_eth2_header;
-    ipv4_hdr_out   : out t_ipv4_header;
-    udp_hdr_out    : out t_udp_header;
+    eth2_hdr_rx    : out t_eth2_header;
+    ipv4_hdr_rx    : out t_ipv4_header;
+    udp_hdr_rx     : out t_udp_header;
 
     data_out       : out t_byte;
     data_out_valid : out std_logic;
@@ -63,12 +63,12 @@ architecture udp_xcvr_arch of udp_xcvr is
   signal data_in_ready_int   : std_logic;
   signal tx_header_ready     : std_logic;
 
-  signal eth2_hdr_in_d       : t_eth2_header;
-  signal eth2_hdr_in_q       : t_eth2_header;
-  signal ipv4_hdr_in_d       : t_ipv4_header;
-  signal ipv4_hdr_in_q       : t_ipv4_header;
-  signal udp_hdr_in_d        : t_udp_header;
-  signal udp_hdr_in_q        : t_udp_header;
+  signal eth2_hdr_tx_d       : t_eth2_header;
+  signal eth2_hdr_tx_q       : t_eth2_header;
+  signal ipv4_hdr_tx_d       : t_ipv4_header;
+  signal ipv4_hdr_tx_q       : t_ipv4_header;
+  signal udp_hdr_tx_d        : t_udp_header;
+  signal udp_hdr_tx_q        : t_udp_header;
   signal calc_checksum_d     : std_logic;
   signal calc_checksum_q     : std_logic;
 
@@ -85,14 +85,32 @@ architecture udp_xcvr_arch of udp_xcvr is
   signal data_in_last_d      : std_logic;
   signal data_in_last_q      : std_logic;
 
-  signal header_in           : t_header;
+  signal header_tx           : t_header;
 
   signal tx_data             : t_byte;
   signal tx_valid            : std_logic;
   signal tx_last             : std_logic;
   signal tx_ready            : std_logic;
 
+  signal eth_rx_data_d       : t_byte;
+  signal eth_rx_data_q       : t_byte;
+  signal eth_rx_err_d        : std_logic;
+  signal eth_rx_err_q        : std_logic;
+  signal eth_rx_valid_d      : std_logic;
+  signal eth_rx_valid_q      : std_logic;
+  signal eth_rx_last         : std_logic;
+  signal eth_rx_ready_int    : std_logic;
+
+  signal rx_fifo_out_valid   : std_logic;
+  signal rx_fifo_out_ready   : std_logic;
+  signal rx_fifo_out_data    : t_byte;
+  signal rx_fifo_out_last    : std_logic;
+
 begin
+
+  ----------------------------------------------------------------------------------------------------
+  -- Transmit
+  ----------------------------------------------------------------------------------------------------
 
   data_in_ready <= data_in_ready_int;
 
@@ -102,32 +120,32 @@ begin
   data_in_last_d  <= data_in_last  when data_in_ready_int = '1' else data_in_last_q;
   
   ipv4_hdr_mask <= (
-    version   => ipv4_hdr_in_q.version,
-    hdr_len   => ipv4_hdr_in_q.hdr_len,
-    dscp      => ipv4_hdr_in_q.dscp,
-    ecn       => ipv4_hdr_in_q.ecn,
-    total_len => ipv4_hdr_in_q.total_len,
-    id        => ipv4_hdr_in_q.id,
-    flags     => ipv4_hdr_in_q.flags,
-    frag_off  => ipv4_hdr_in_q.frag_off,
-    ttl       => ipv4_hdr_in_q.ttl,
-    protocol  => ipv4_hdr_in_q.protocol,
+    version   => ipv4_hdr_tx_q.version,
+    hdr_len   => ipv4_hdr_tx_q.hdr_len,
+    dscp      => ipv4_hdr_tx_q.dscp,
+    ecn       => ipv4_hdr_tx_q.ecn,
+    total_len => ipv4_hdr_tx_q.total_len,
+    id        => ipv4_hdr_tx_q.id,
+    flags     => ipv4_hdr_tx_q.flags,
+    frag_off  => ipv4_hdr_tx_q.frag_off,
+    ttl       => ipv4_hdr_tx_q.ttl,
+    protocol  => ipv4_hdr_tx_q.protocol,
     checksum  => (others => '0'),
-    src_addr  => ipv4_hdr_in_q.src_addr,
-    dst_addr  => ipv4_hdr_in_q.dst_addr
+    src_addr  => ipv4_hdr_tx_q.src_addr,
+    dst_addr  => ipv4_hdr_tx_q.dst_addr
   );
 
-  header_in <= f_eth2_header_to_slv(eth2_hdr_in_q)  &
-               f_ipv4_header_to_slv(ipv4_hdr_in_q) &
-               f_udp_header_to_slv(udp_hdr_in_q);
+  header_tx <= f_eth2_header_to_slv(eth2_hdr_tx_q)  &
+               f_ipv4_header_to_slv(ipv4_hdr_tx_q) &
+               f_udp_header_to_slv(udp_hdr_tx_q);
 
   c_checksum_fsm : process(all)
   begin
     checksum_state_d <= checksum_state_q;
 
-    eth2_hdr_in_d <= eth2_hdr_in_q;
-    ipv4_hdr_in_d <= ipv4_hdr_in_q;
-    udp_hdr_in_d  <= udp_hdr_in_q;
+    eth2_hdr_tx_d <= eth2_hdr_tx_q;
+    ipv4_hdr_tx_d <= ipv4_hdr_tx_q;
+    udp_hdr_tx_d  <= udp_hdr_tx_q;
 
     data_in_ready_int   <= '0';
     ipv4_checksum_start <= '0';
@@ -142,9 +160,9 @@ begin
           end if;
         end if;
 
-        eth2_hdr_in_d <= eth2_hdr_in;
-        ipv4_hdr_in_d <= ipv4_hdr_in;
-        udp_hdr_in_d  <= udp_hdr_in;
+        eth2_hdr_tx_d <= eth2_hdr_tx;
+        ipv4_hdr_tx_d <= ipv4_hdr_tx;
+        udp_hdr_tx_d  <= udp_hdr_tx;
 
         data_in_ready_int   <= tx_header_ready and not(ipv4_checksum_busy);
         ipv4_checksum_start <= data_in_valid_q and calc_checksum_q;
@@ -154,7 +172,7 @@ begin
           checksum_state_d <= S_PAYLOAD;
         end if;
 
-        ipv4_hdr_in_d.checksum <= ipv4_checksum;
+        ipv4_hdr_tx_d.checksum <= ipv4_checksum;
 
         data_in_ready_int <= '0';
 
@@ -194,7 +212,7 @@ begin
       clk            => clk,
       rst            => rst,
 
-      header_in      => header_in,
+      header_in      => header_tx,
 
       data_in        => data_in_q,
       data_in_valid  => data_in_valid_q,
@@ -207,7 +225,7 @@ begin
       data_out_ready => tx_ready
   );
 
-  u_out_fifo : entity olo.olo_base_fifo_packet
+  u_tx_fifo : entity olo.olo_base_fifo_packet
     generic map (
       Width_g             => K_BYTE_WIDTH,
       Depth_g             => 2048,
@@ -245,6 +263,74 @@ begin
 
   eth_tx_err <= '0'; --FIX ME
 
+  ----------------------------------------------------------------------------------------------------
+  -- Receive
+  ----------------------------------------------------------------------------------------------------
+
+  eth_rx_ready <= eth_rx_ready_int;
+
+  eth_rx_data_d  <= eth_rx_data  when eth_rx_ready_int = '1' else eth_rx_data_q;
+  eth_rx_err_d   <= eth_rx_err   when eth_rx_ready_int = '1' else eth_rx_err_q;
+  eth_rx_valid_d <= eth_rx_valid when eth_rx_ready_int = '1' else eth_rx_valid_q;
+  eth_rx_last    <= '1' when eth_rx_valid_q = '1' and eth_rx_valid = '0' else '0';
+
+  u_rx_fifo : entity olo.olo_base_fifo_packet
+    generic map (
+      Width_g             => K_BYTE_WIDTH,
+      Depth_g             => 2048,
+      MaxPacketSize_g     => 1500,
+      FeatureSet_g        => "DROP_ONLY",
+      Optimization_g      => "SPEED",
+      RamStyle_g          => "auto",
+      RamBehavior_g       => "RBW",
+      SmallRamStyle_g     => "auto",
+      SmallRamBehavior_g  => "same",
+      MaxPackets_g        => 8
+    )
+    port map (
+      Clk           => clk,
+      Rst           => rst,
+
+      In_Valid      => eth_rx_valid_q,
+      In_Ready      => eth_rx_ready_int,
+      In_Data       => eth_rx_data_q,
+      In_Last       => eth_rx_last,
+      In_Drop       => '0',
+      In_IsDropped  => open,
+
+      Out_Valid     => rx_fifo_out_valid,
+      Out_Ready     => rx_fifo_out_ready,
+      Out_Data      => rx_fifo_out_data,
+      Out_Size      => open,
+      Out_Last      => rx_fifo_out_last,
+      Out_Next      => '0',
+      Out_Repeat    => '0',
+
+      PacketLevel   => open,
+      FreeWords     => open
+  );
+
+  u_rx : entity crowlib.rx_header
+    generic map (
+      G_HEADER_BYTES => K_HEADER_BYTES
+    )
+    port map (
+      clk            => clk,
+      rst            => rst,
+
+      data_in        => rx_fifo_out_data,
+      data_in_valid  => rx_fifo_out_valid,
+      data_in_last   => rx_fifo_out_last,
+      data_in_ready  => rx_fifo_out_ready,
+
+      data_out       => open,
+      data_out_valid => open,
+      data_out_last  => open,
+      data_out_ready => data_out_ready,
+
+      header_out     => open
+  );
+
   s_regs : process(clk)
   begin
     if(rising_edge(clk)) then
@@ -256,14 +342,18 @@ begin
 
         checksum_state_q <= checksum_state_d;
 
-        eth2_hdr_in_q   <= eth2_hdr_in_d;
-        ipv4_hdr_in_q   <= ipv4_hdr_in_d;
-        udp_hdr_in_q    <= udp_hdr_in_d;
+        eth2_hdr_tx_q   <= eth2_hdr_tx_d;
+        ipv4_hdr_tx_q   <= ipv4_hdr_tx_d;
+        udp_hdr_tx_q    <= udp_hdr_tx_d;
         calc_checksum_q <= calc_checksum_d;
 
         data_in_q       <= data_in_d;
         data_in_valid_q <= data_in_valid_d;
         data_in_last_q  <= data_in_last_d;
+
+        eth_rx_data_q   <= eth_rx_data_d;
+        eth_rx_err_q    <= eth_rx_err_d;
+        eth_rx_valid_q  <= eth_rx_valid_d;
 
       end if;
     end if;
