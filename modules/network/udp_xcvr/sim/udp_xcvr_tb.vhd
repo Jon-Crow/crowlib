@@ -8,6 +8,9 @@ library crowlib;
 use std.env.finish;
 
 entity udp_xcvr_tb is
+  generic (
+    G_USE_SIM_NETWORK : boolean := false
+  );
 end entity udp_xcvr_tb;
 
 architecture udp_xcvr_tb_arch of udp_xcvr_tb is
@@ -141,6 +144,7 @@ begin
       eth2_hdr_in    => eth2_hdr_in,
       ipv4_hdr_in    => ipv4_hdr_in,
       udp_hdr_in     => udp_hdr_in,
+      calc_checksum  => '1',
 
       data_in        => data_in,
       data_in_valid  => data_in_valid,
@@ -166,19 +170,21 @@ begin
       eth_rx_ready   => eth_rx_ready
   );
 
-  u_sim_net : entity crowlib.sim_network
-    port map (
-      clk            => clk,
-      rst            => rst,
+  gen_sim_network : if G_USE_SIM_NETWORK generate
+    u_sim_net : entity crowlib.sim_network
+      port map (
+        clk            => clk,
+        rst            => rst,
 
-      eth_tx_data    => eth_tx_data,
-      eth_tx_err     => eth_tx_err,
-      eth_tx_en      => eth_tx_en,
+        eth_tx_data    => eth_tx_data,
+        eth_tx_err     => eth_tx_err,
+        eth_tx_en      => eth_tx_en,
 
-      eth_rx_data    => open,
-      eth_rx_err     => open,
-      eth_rx_valid   => open,
-      eth_rx_ready   => '1'
-  );
+        eth_rx_data    => open,
+        eth_rx_err     => open,
+        eth_rx_valid   => open,
+        eth_rx_ready   => '1'
+    );
+  end generate gen_sim_network;
 
 end architecture udp_xcvr_tb_arch;
