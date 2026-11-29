@@ -15,9 +15,51 @@ end entity udp_xcvr_tb;
 
 architecture udp_xcvr_tb_arch of udp_xcvr_tb is
 
-  constant K_MAC_ADDRESS    : t_mac_addr := x"FC9D050293FB";
-  constant K_TX_PACKET_DATA : t_byte_arr := f_hex_file_read("tx_payload.txt");
-  constant K_RX_PACKET_DATA : t_byte_arr := f_hex_file_read("rx_payload.txt");
+  constant K_MAC_ADDRESS        : t_mac_addr := x"FC9D050293FB";
+  constant K_TX_PACKET_DATA     : t_byte_arr := f_hex_file_read("tx_payload.txt");
+  constant K_RX_PACKET_DATA     : t_byte_arr := f_hex_file_read("rx_payload.txt");
+  constant K_RX_PACKET_DATA_BAD : t_byte_arr := f_hex_file_read("rx_payload_bad.txt");
+
+  function f_get_rx_data (
+    good : boolean
+  ) return t_byte_arr is
+  begin
+    if(good) then
+      return K_RX_PACKET_DATA;
+    else
+      return K_RX_PACKET_DATA_BAD;
+    end if;
+  end function f_get_rx_data;
+
+  signal last_dummy : std_logic;
+
+  procedure p_send_packet (
+    constant payload    : in  t_byte_arr;
+    signal   clk        : in  std_logic;
+    signal   data       : out t_byte;
+    signal   data_last  : out std_logic;
+    signal   data_valid : out std_logic;
+    signal   data_ready : in  std_logic
+  ) is
+  begin
+
+    data_valid <= '1';
+
+    for i in 0 to payload'length-1 loop
+      data <= payload(i);
+      if(i = payload'length-1) then
+        data_last <= '1';
+      else
+        data_last <= '0';
+      end if;
+      wait until rising_edge(clk) and data_ready = '1';
+    end loop;
+
+    data       <= (others => '0');
+    data_valid <= '0';
+    data_last  <= '0';
+
+  end procedure p_send_packet;
 
   signal clk            : std_logic;
   signal rst            : std_logic;
@@ -100,6 +142,9 @@ begin
   end process;
 
   process
+    type t_payload_ptr is access t_byte_arr;
+
+    variable payload_ptr : t_payload_ptr;
   begin
     wait until falling_edge(rst);
 
@@ -115,21 +160,14 @@ begin
       wait until rising_edge(clk);
     end loop;
 
-    data_in_valid <= '1';
-
-    for i in 0 to K_TX_PACKET_DATA'length-1 loop
-      data_in <= K_TX_PACKET_DATA(i);
-      if(i = K_TX_PACKET_DATA'length-1) then
-        data_in_last <= '1';
-      else
-        data_in_last <= '0';
-      end if;
-      wait until rising_edge(clk) and data_in_ready = '1';
-    end loop;
-
-    data_in       <= (others => '0');
-    data_in_valid <= '0';
-    data_in_last  <= '0';
+    p_send_packet(
+      K_TX_PACKET_DATA, 
+      clk, 
+      data_in, 
+      data_in_last, 
+      data_in_valid, 
+      data_in_ready
+    );
 
     wait until falling_edge(eth_tx_en);
 
@@ -138,16 +176,15 @@ begin
     end loop;
 
     for x in 0 to 7 loop
-      eth_rx_valid <= '1';
 
-      for i in 0 to K_RX_PACKET_DATA'length-1 loop
-        eth_rx_data <= K_RX_PACKET_DATA(i);
-        wait until rising_edge(clk) and eth_rx_ready = '1';
-      end loop;
-
-      eth_rx_data  <= (others => '0');
-      eth_rx_err   <= '0';
-      eth_rx_valid <= '0';
+      p_send_packet(
+        f_get_rx_data(x mod 2 = 0),
+        clk,
+        eth_rx_data,
+        last_dummy,
+        eth_rx_valid,
+        eth_rx_ready
+      );
 
       for i in 0 to 7 loop
         wait until rising_edge(clk);

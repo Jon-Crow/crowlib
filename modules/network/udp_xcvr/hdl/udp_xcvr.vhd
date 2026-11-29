@@ -55,10 +55,18 @@ architecture udp_xcvr_arch of udp_xcvr is
     S_PAYLOAD
   );
 
+  type t_drop_state is (
+    S_IDLE,
+    S_DROP,
+    S_TRANSMIT
+  );
+
   subtype t_header is std_logic_vector(K_HEADER_WIDTH-1 downto 0);
 
   signal checksum_state_d    : t_checksum_state;
   signal checksum_state_q    : t_checksum_state;
+  signal drop_state_d        : t_drop_state;
+  signal drop_state_q        : t_drop_state;
 
   signal data_in_ready_int   : std_logic;
   signal tx_header_ready     : std_logic;
@@ -106,10 +114,27 @@ architecture udp_xcvr_arch of udp_xcvr is
   signal rx_fifo_out_data    : t_byte;
   signal rx_fifo_out_last    : std_logic;
 
+  signal rx_data_out         : t_byte;
+  signal rx_data_out_d       : t_byte;
+  signal rx_data_out_q       : t_byte;
+  signal rx_data_out_valid   : std_logic;
+  signal rx_data_out_valid_d : std_logic;
+  signal rx_data_out_valid_q : std_logic;
+  signal rx_data_out_last    : std_logic;
+  signal rx_data_out_last_d  : std_logic;
+  signal rx_data_out_last_q  : std_logic;
+  signal rx_data_out_ready   : std_logic;
+
   signal header_rx           : t_header;
   signal eth2_hdr_rx_slv     : t_eth2_header_slv;
   signal ipv4_hdr_rx_slv     : t_ipv4_header_slv;
   signal udp_hdr_rx_slv      : t_udp_header_slv;
+  signal eth2_hdr_rx_d       : t_eth2_header;
+  signal eth2_hdr_rx_q       : t_eth2_header;
+  signal ipv4_hdr_rx_d       : t_ipv4_header;
+  signal ipv4_hdr_rx_q       : t_ipv4_header;
+  signal udp_hdr_rx_d        : t_udp_header;
+  signal udp_hdr_rx_q        : t_udp_header;
 
 begin
 
@@ -328,10 +353,10 @@ begin
       data_in_last   => rx_fifo_out_last,
       data_in_ready  => rx_fifo_out_ready,
 
-      data_out       => data_out,
-      data_out_valid => data_out_valid,
-      data_out_last  => data_out_last,
-      data_out_ready => data_out_ready,
+      data_out       => rx_data_out,
+      data_out_valid => rx_data_out_valid,
+      data_out_last  => rx_data_out_last,
+      data_out_ready => rx_data_out_ready,
 
       header_out     => header_rx
   );
@@ -340,33 +365,102 @@ begin
   ipv4_hdr_rx_slv <= header_rx(K_HEADER_WIDTH-K_ETH2_HEADER_WIDTH-1 downto K_HEADER_WIDTH-K_ETH2_HEADER_WIDTH-K_IPV4_HEADER_WIDTH);
   udp_hdr_rx_slv  <= header_rx(                K_UDP_HEADER_WIDTH-1 downto                                                      0);
 
-  eth2_hdr_rx <= f_slv_to_eth2_header(eth2_hdr_rx_slv);
-  ipv4_hdr_rx <= f_slv_to_ipv4_header(ipv4_hdr_rx_slv);
-  udp_hdr_rx  <= f_slv_to_udp_header (udp_hdr_rx_slv );
+  eth2_hdr_rx <= eth2_hdr_rx_q;
+  ipv4_hdr_rx <= ipv4_hdr_rx_q;
+  udp_hdr_rx  <= udp_hdr_rx_q;
+
+  rx_data_out_d       <= rx_data_out       when rx_data_out_ready = '1' else rx_data_out_q;
+  rx_data_out_valid_d <= rx_data_out_valid when rx_data_out_ready = '1' else rx_data_out_valid_q;
+  rx_data_out_last_d  <= rx_data_out_last  when rx_data_out_ready = '1' else rx_data_out_last_q;
+
+  data_out      <= rx_data_out_q;
+  data_out_last <= rx_data_out_last_q;
+
+  c_drop_fsm : process(all)
+  begin
+    drop_state_d <= drop_state_q;
+
+    eth2_hdr_rx_d <= eth2_hdr_rx_q;
+    ipv4_hdr_rx_d <= ipv4_hdr_rx_q;
+    udp_hdr_rx_d  <= udp_hdr_rx_q;
+
+    rx_data_out_ready <= '0';
+
+    data_out_valid <= '0';
+
+    case (drop_state_q) is
+      when S_IDLE =>
+        if(rx_data_out_valid_q = '1') then
+          if(eth2_hdr_rx_q.eth_type = K_ETH2_TYPE_IPV4 and ipv4_hdr_rx_q.protocol = K_IPV4_PROTOCOL_UDP) then
+            drop_state_d <= S_TRANSMIT;
+          else
+            drop_state_d <= S_DROP;
+          end if;
+        end if;
+
+        eth2_hdr_rx_d <= f_slv_to_eth2_header(eth2_hdr_rx_slv);
+        ipv4_hdr_rx_d <= f_slv_to_ipv4_header(ipv4_hdr_rx_slv);
+        udp_hdr_rx_d  <= f_slv_to_udp_header (udp_hdr_rx_slv );
+
+        rx_data_out_ready <= not(rx_data_out_valid_q);
+
+      when S_DROP =>
+        if(rx_data_out_valid_q = '1' and rx_data_out_last_q = '1') then
+          drop_state_d <= S_IDLE;
+        end if;
+
+        rx_data_out_ready <= '1';
+
+      when S_TRANSMIT =>
+        if(rx_data_out_valid_q = '1' and rx_data_out_last_q = '1') then
+          drop_state_d <= S_IDLE;
+        end if;
+
+        rx_data_out_ready <= data_out_ready;
+
+        data_out_valid <= rx_data_out_valid_q;
+
+      when others => null;
+    end case;
+  end process c_drop_fsm;
 
   s_regs : process(clk)
   begin
     if(rising_edge(clk)) then
       if(rst = '1') then
 
-        checksum_state_q <= S_IDLE;
+        checksum_state_q    <= S_IDLE;
+        drop_state_q        <= S_IDLE;
+
+        rx_data_out_q       <= (others => '0');
+        rx_data_out_valid_q <= '0';
+        rx_data_out_last_q  <= '0';
 
       else
 
-        checksum_state_q <= checksum_state_d;
+        checksum_state_q    <= checksum_state_d;
+        drop_state_q        <= drop_state_d;
 
-        eth2_hdr_tx_q   <= eth2_hdr_tx_d;
-        ipv4_hdr_tx_q   <= ipv4_hdr_tx_d;
-        udp_hdr_tx_q    <= udp_hdr_tx_d;
-        calc_checksum_q <= calc_checksum_d;
+        eth2_hdr_tx_q       <= eth2_hdr_tx_d;
+        ipv4_hdr_tx_q       <= ipv4_hdr_tx_d;
+        udp_hdr_tx_q        <= udp_hdr_tx_d;
+        calc_checksum_q     <= calc_checksum_d;
 
-        data_in_q       <= data_in_d;
-        data_in_valid_q <= data_in_valid_d;
-        data_in_last_q  <= data_in_last_d;
+        data_in_q           <= data_in_d;
+        data_in_valid_q     <= data_in_valid_d;
+        data_in_last_q      <= data_in_last_d;
 
-        eth_rx_data_q   <= eth_rx_data_d;
-        eth_rx_err_q    <= eth_rx_err_d;
-        eth_rx_valid_q  <= eth_rx_valid_d;
+        eth_rx_data_q       <= eth_rx_data_d;
+        eth_rx_err_q        <= eth_rx_err_d;
+        eth_rx_valid_q      <= eth_rx_valid_d;
+
+        rx_data_out_q       <= rx_data_out_d;
+        rx_data_out_valid_q <= rx_data_out_valid_d;
+        rx_data_out_last_q  <= rx_data_out_last_d;
+
+        eth2_hdr_rx_q       <= eth2_hdr_rx_d;
+        ipv4_hdr_rx_q       <= ipv4_hdr_rx_d;
+        udp_hdr_rx_q        <= udp_hdr_rx_d;
 
       end if;
     end if;
