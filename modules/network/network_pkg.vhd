@@ -22,6 +22,7 @@ package network_pkg is
   subtype t_eth2_type is std_logic_vector(K_ETH2_TYPE_WIDTH-1 downto 0);
 
   constant K_ETH2_TYPE_IPV4 : t_eth2_type := x"0800";
+  constant K_ETH2_TYPE_ARP  : t_eth2_type := x"0806";
 
   type t_eth2_header is record
     dst_addr : t_mac_addr;
@@ -71,7 +72,8 @@ package network_pkg is
   subtype t_ipv4_protocol  is std_logic_vector(K_IPV4_PROTOCOL_WIDTH-1        downto 0);
   subtype t_ipv4_checksum  is std_logic_vector(K_IPV4_CHECKSUM_WIDTH-1        downto 0);
 
-  constant K_IPV4_PROTOCOL_UDP : t_ipv4_protocol := x"11";
+  constant K_IPV4_PROTOCOL_ICMP : t_ipv4_protocol := x"01";
+  constant K_IPV4_PROTOCOL_UDP  : t_ipv4_protocol := x"11";
 
   type t_ipv4_header is record
     version   : t_ipv4_version;
@@ -227,6 +229,51 @@ package network_pkg is
   function f_slv_to_dhcp_header(
     slv : t_dhcp_header_slv
   ) return t_dhcp_header;
+
+  --------------------------------------------------------------------------------
+  -- ICMP
+  --------------------------------------------------------------------------------
+  constant K_ICMP_TYPE_WIDTH     : natural := 8;
+  constant K_ICMP_CODE_WIDTH     : natural := 8;
+  constant K_ICMP_CHECKSUM_WIDTH : natural := 16;
+  constant K_ICMP_ID_WIDTH       : natural := 16;
+  constant K_ICMP_SEQUENCE_WIDTH : natural := 16;
+
+  subtype t_icmp_type     is std_logic_vector(K_ICMP_TYPE_WIDTH-1     downto 0);
+  subtype t_icmp_code     is std_logic_vector(K_ICMP_CODE_WIDTH-1     downto 0);
+  subtype t_icmp_checksum is std_logic_vector(K_ICMP_CHECKSUM_WIDTH-1 downto 0);
+  subtype t_icmp_id       is std_logic_vector(K_ICMP_ID_WIDTH-1       downto 0);
+  subtype t_icmp_seq      is std_logic_vector(K_ICMP_SEQUENCE_WIDTH-1 downto 0);
+
+  constant K_ICMP_TYPE_REQUEST : t_icmp_type := x"08";
+  constant K_ICMP_TYPE_REPLY   : t_icmp_type := x"00";
+
+  type t_icmp_header is record
+    msg_type : t_icmp_type;
+    code     : t_icmp_code;
+    checksum : t_icmp_checksum;
+    id       : t_icmp_id;
+    seq      : t_icmp_seq;
+  end record t_icmp_header;
+
+  constant K_ICMP_HEADER_DEFAULT : t_icmp_header := (others => (others => '0'));
+
+  constant K_ICMP_HEADER_WIDTH : natural := K_ICMP_TYPE_WIDTH     +
+                                            K_ICMP_CODE_WIDTH     +
+                                            K_ICMP_CHECKSUM_WIDTH +
+                                            K_ICMP_ID_WIDTH       +
+                                            K_ICMP_SEQUENCE_WIDTH;
+  constant K_ICMP_HEADER_BYTES : natural := K_ICMP_HEADER_WIDTH/K_BYTE_WIDTH;
+
+  subtype t_icmp_header_slv is std_logic_vector(K_ICMP_HEADER_WIDTH-1 downto 0);
+
+  function f_icmp_header_to_slv(
+    hdr : t_icmp_header
+  ) return t_icmp_header_slv;
+
+  function f_slv_to_icmp_header(
+    slv : t_icmp_header_slv
+  ) return t_icmp_header;
 
 end package network_pkg;
 
@@ -441,5 +488,43 @@ package body network_pkg is
 
     return hdr;
   end function f_slv_to_dhcp_header;
+
+
+  --------------------------------------------------------------------------------
+  -- ICMP
+  --------------------------------------------------------------------------------
+  function f_icmp_header_to_slv(
+    hdr : t_icmp_header
+  ) return t_icmp_header_slv is
+  begin
+    return hdr.msg_type &
+           hdr.code     &
+           hdr.checksum &
+           hdr.id       &
+           hdr.seq;
+  end function f_icmp_header_to_slv;
+
+  function f_slv_to_icmp_header(
+    slv : t_icmp_header_slv
+  ) return t_icmp_header is
+    variable hdr : t_icmp_header := K_ICMP_HEADER_DEFAULT;
+    variable idx : natural       := 0;
+  begin
+    hdr.seq := slv(idx+K_ICMP_SEQUENCE_WIDTH-1 downto idx);
+    idx := idx + K_ICMP_SEQUENCE_WIDTH;
+
+    hdr.id := slv(idx+K_ICMP_ID_WIDTH-1 downto idx);
+    idx := idx + K_ICMP_ID_WIDTH;
+
+    hdr.checksum := slv(idx+K_ICMP_CHECKSUM_WIDTH-1 downto idx);
+    idx := idx + K_ICMP_CHECKSUM_WIDTH;
+
+    hdr.code := slv(idx+K_ICMP_CODE_WIDTH-1 downto idx);
+    idx := idx + K_ICMP_CODE_WIDTH;
+
+    hdr.msg_type := slv(idx+K_ICMP_TYPE_WIDTH-1 downto idx);
+
+    return hdr;
+  end function f_slv_to_icmp_header;
 
 end package body network_pkg;
