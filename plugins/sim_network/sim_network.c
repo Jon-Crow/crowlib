@@ -1,9 +1,12 @@
 #ifndef _WIN32
+  #include <windows.h>
 	#include <sys/socket.h>
 	#include <netinet/in.h>
 #else
 	#include <winsock2.h>
 #endif
+
+#include <time.h>
 
 #include "../common.h"
 
@@ -13,27 +16,161 @@
 #define MAX_IF_NAME_LENGTH (64)
 #define MAX_ADDR_LENGTH    (128)
 
-static pcap_t    *pcap       = NULL;
-static vpiHandle sig_clk     = NULL;
-static vpiHandle sig_tx_data = NULL;
-static vpiHandle sig_tx_en   = NULL;
+typedef struct {
+  u_char data[MAX_PACKET_SIZE];
+  size_t size;
+} t_packet;
 
-static u_char pkt_buff[MAX_PACKET_SIZE];
-static int    pkt_idx = 0;
+typedef struct {
+  t_packet *pkts;
+  size_t   size;
+  size_t   max;
+} t_packet_list;
 
-static void send_packet()
+static t_packet_list* packet_list_new()
 {
-  if(pcap_sendpacket(pcap, pkt_buff, pkt_idx))
+  t_packet_list *list = malloc(sizeof(t_packet_list));
+  if(list == NULL)
+    return NULL;
+
+  list->size = 0;
+  list->max  = 1;
+
+  list->pkts = malloc(list->max*sizeof(t_packet));
+  if(list->pkts == NULL)
+  {
+    free(list);
+    return NULL;
+  }
+
+  return list;
+}
+
+static void packet_list_free(t_packet_list *list)
+{
+  if(list == NULL)
+    return;
+
+  free(list->pkts);
+  free(list);
+}
+
+static bool packet_list_push(t_packet_list *list, t_packet *pkt)
+{
+  if(list == NULL || pkt == NULL)
+    return false;
+
+  size_t new_size = list->size+1;
+  if(new_size > list->max)
+  {
+    size_t new_max  = list->max*2;
+
+    t_packet *new_pkts = malloc(new_max*sizeof(t_packet));
+    if(new_pkts == NULL)
+      return false;
+
+    size_t i = 0;
+    for(; i < list->size; i++)
+      new_pkts[i] = list->pkts[i];
+    new_pkts[i] = *pkt;
+
+    free(list->pkts);
+    list->pkts = new_pkts;
+    list->size = new_size;
+    list->max  = new_max;
+  }
+  else
+  {
+    list->pkts[list->size] = *pkt;
+    list->size = new_size;
+  }
+
+  return true;
+}
+
+static bool packet_list_pop(t_packet_list *list, t_packet *pkt)
+{
+  if(list == NULL || pkt == NULL)
+    return false;
+  if(list->size == 0)
+    return false;
+
+  *pkt = list->pkts[0];
+  for(size_t i = 1; i < list->size; i++)
+    list->pkts[i-1] = list->pkts[i];
+  list->size--;
+
+  return true;
+}
+
+static pcap_t        *pcap        = NULL;
+static vpiHandle     sig_clk      = NULL;
+static vpiHandle     sig_tx_data  = NULL;
+static vpiHandle     sig_tx_en    = NULL;
+static vpiHandle     sig_rx_data  = NULL;
+static vpiHandle     sig_rx_err   = NULL;
+static vpiHandle     sig_rx_valid = NULL;
+static vpiHandle     sig_rx_ready = NULL;
+static t_packet_list *rx_pkts     = NULL;
+
+static void send_packet(t_packet *pkt)
+{
+  if(pcap_sendpacket(pcap, pkt->data, pkt->size))
     vpi_printf("Error sending packet: %s\n", pcap_geterr(pcap));
   else
-    vpi_printf("Packet sent (%0d bytes)\n", pkt_idx);
-  pkt_idx = 0;
+    vpi_printf("Packet sent (%0d bytes)\n", pkt->size);
+  pkt->size = 0;
+}
+
+static void packet_handler(u_char *param, const struct pcap_pkthdr *header, const u_char *pkt_data)
+{
+  struct tm *ltime;
+  char timestr[16];
+  time_t local_tv_sec;
+
+  /* convert the timestamp to readable format */
+  local_tv_sec = header->ts.tv_sec;
+  ltime=localtime(&local_tv_sec);
+  strftime( timestr, sizeof timestr, "%H:%M:%S", ltime);
+
+  vpi_printf("%s,%.6d len:%d\n", timestr, header->ts.tv_usec, header->len);
+
+  if(header->caplen > MAX_PACKET_SIZE)
+  {
+    vpi_printf("Received a packet that exceeded maximum size. Dropping.\n");
+    return;
+  }
+
+  t_packet pkt;
+  memcpy(pkt.data, pkt_data, header->caplen);
+  pkt.size = header->caplen;
+
+  if(!packet_list_push(rx_pkts, &pkt))
+    vpi_printf("Failed to push packet to list. Dropping.\n");
+}
+
+static void set_eth_rx(u_char data, bool err, bool valid)
+{
+  s_vpi_value data_val  = { .format = vpiIntVal };
+  s_vpi_value err_val   = { .format = vpiBinStrVal };
+  s_vpi_value valid_val = { .format = vpiBinStrVal };
+
+  data_val.value.integer = data;
+  err_val.value.str      = err   ? "1" : "0";
+  valid_val.value.str    = valid ? "1" : "0";
+
+  vpi_put_value(sig_rx_data,  &data_val,  NULL, vpiNoDelay);
+  vpi_put_value(sig_rx_err,   &err_val,   NULL, vpiNoDelay);
+  vpi_put_value(sig_rx_valid, &valid_val, NULL, vpiNoDelay);
 }
 
 static PLI_INT32 on_clock_edge(p_cb_data cb_data)
 {
-  static bool prev_clk = false;
-  static bool prev_en = false;
+  static t_packet pkt        = { .size = 0 };
+  static t_packet rx_pkt     = { .size = 0 };
+  static size_t   rx_pkt_idx = 0;
+  static bool     prev_clk   = false;
+  static bool     prev_en    = false;
 
   s_vpi_value clk_val = { .format = vpiBinStrVal };
   vpi_get_value(cb_data->obj, &clk_val);
@@ -49,23 +186,47 @@ static PLI_INT32 on_clock_edge(p_cb_data cb_data)
 
     if(cur_en)
     {
-      if(pkt_idx >= MAX_PACKET_SIZE-1)
+      if(pkt.size >= MAX_PACKET_SIZE-1)
       {
         vpi_printf("Max packet size exceeded! Dropping all data.\n");
-        pkt_idx = 0;
+        pkt.size = 0;
         return -1;
       }
 
       s_vpi_value data_val = { .format = vpiIntVal };
       vpi_get_value(sig_tx_data, &data_val);
       u_char data = (u_char)data_val.value.integer;
-      pkt_buff[pkt_idx] = data;
-      pkt_idx++;
+      pkt.data[pkt.size] = data;
+      pkt.size++;
     }
     else if(prev_en == 1)
-      send_packet();
+      send_packet(&pkt);
 
     prev_en = cur_en;
+
+    pcap_dispatch(pcap, -1, packet_handler, NULL);
+
+    if(rx_pkt_idx >= rx_pkt.size)
+    {
+      if(rx_pkts->size > 0)
+      {
+        if(!packet_list_pop(rx_pkts, &rx_pkt))
+        {
+          rx_pkt.size = 0;
+          rx_pkt_idx = 0;
+        }
+      }
+      set_eth_rx(0, false, false);
+    }
+    else
+    {
+      set_eth_rx(rx_pkt.data[rx_pkt_idx], false, true);
+
+      s_vpi_value rdy_val = { .format = vpiBinStrVal };
+      vpi_get_value(sig_rx_ready, &rdy_val);
+      if(logic_high(rdy_val.value.str[0]))
+        rx_pkt_idx++;
+    }
   }
 
   return 0;
@@ -150,10 +311,10 @@ static int select_interface(char *dev_name)
       if (addr->dstaddr && addr->dstaddr->sa_family > 0)
         printf("\tDestination Address: %s\n", iptos(addr->dstaddr));
 
-      idx++;
       addr = addr->next;
     }
 
+    idx++;
     dev = dev->next;
   }
   idx--;
@@ -185,6 +346,13 @@ static int select_interface(char *dev_name)
 
 static PLI_INT32 on_start(p_cb_data cb)
 {
+  rx_pkts = packet_list_new();
+  if(rx_pkts == NULL)
+  {
+    vpi_printf("Failed to construct packet list.\n");
+    return -1;
+  }
+
   vpiHandle net_inst = find_instance_with_net(NULL, "vpi_tag_sim_network");
   if(net_inst == NULL)
   {
@@ -199,8 +367,24 @@ static PLI_INT32 on_start(p_cb_data cb)
   sig_tx_data = vpi_handle_by_name(path, NULL);
   snprintf(path, sizeof(path), "%s.eth_tx_en", vpi_get_str(vpiFullName, net_inst));
   sig_tx_en = vpi_handle_by_name(path, NULL);
+  snprintf(path, sizeof(path), "%s.eth_rx_data", vpi_get_str(vpiFullName, net_inst));
+  sig_rx_data = vpi_handle_by_name(path, NULL);
+  snprintf(path, sizeof(path), "%s.eth_rx_err", vpi_get_str(vpiFullName, net_inst));
+  sig_rx_err = vpi_handle_by_name(path, NULL);
+  snprintf(path, sizeof(path), "%s.eth_rx_valid", vpi_get_str(vpiFullName, net_inst));
+  sig_rx_valid = vpi_handle_by_name(path, NULL);
+  snprintf(path, sizeof(path), "%s.eth_rx_ready", vpi_get_str(vpiFullName, net_inst));
+  sig_rx_ready = vpi_handle_by_name(path, NULL);
 
-  if(sig_clk == NULL || sig_tx_data == NULL || sig_tx_en == NULL)
+  if(
+    sig_clk      == NULL || 
+    sig_tx_data  == NULL || 
+    sig_tx_en    == NULL ||
+    sig_rx_data  == NULL ||
+    sig_rx_err   == NULL ||
+    sig_rx_valid == NULL ||
+    sig_rx_ready == NULL
+  )
   {
     vpi_printf("Could not find all sim_network signals.\n");
     return -1;
@@ -224,11 +408,19 @@ static PLI_INT32 on_start(p_cb_data cb)
 
   add_cb(cbValueChange, on_clock_edge, sig_clk, NULL);
 
+  if(pcap_setnonblock(pcap, 1, err_buff))
+  {
+    vpi_printf("Failed to set pcap non blocking mode: %s\n", err_buff);
+    return -1;
+  }
+
   return 0;
 }
 
 static PLI_INT32 on_end(p_cb_data cb)
 {
+  if(rx_pkts != NULL)
+    packet_list_free(rx_pkts);
   if(pcap != NULL)
     pcap_close(pcap);
 

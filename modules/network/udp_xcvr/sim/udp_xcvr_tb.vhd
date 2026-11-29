@@ -130,16 +130,24 @@ begin
     finish;
   end process;
 
-  process
-  begin
-    data_out_ready <= '0';
-    wait until falling_edge(eth_rx_ready);
-    for i in 0 to 15 loop
-      wait until rising_edge(clk);
-    end loop;
+  gen_backpressure : if(G_USE_SIM_NETWORK) generate
+
     data_out_ready <= '1';
-    wait;
-  end process;
+
+  else generate
+
+    process
+    begin
+      data_out_ready <= '0';
+      wait until falling_edge(eth_rx_ready);
+      for i in 0 to 15 loop
+        wait until rising_edge(clk);
+      end loop;
+      data_out_ready <= '1';
+      wait;
+    end process;
+
+  end generate gen_backpressure;
 
   process
     type t_payload_ptr is access t_byte_arr;
@@ -152,9 +160,11 @@ begin
     data_in_valid <= '0';
     data_in_last  <= '0';
 
-    eth_rx_data  <= (others => '0');
-    eth_rx_err   <= '0';
-    eth_rx_valid <= '0';
+    if(G_USE_SIM_NETWORK = false) then
+      eth_rx_data  <= (others => '0');
+      eth_rx_err   <= '0';
+      eth_rx_valid <= '0';
+    end if;
 
     for i in 0 to 31 loop
       wait until rising_edge(clk);
@@ -171,25 +181,27 @@ begin
 
     wait until falling_edge(eth_tx_en);
 
-    for i in 0 to 31 loop
-      wait until rising_edge(clk);
-    end loop;
-
-    for x in 0 to 7 loop
-
-      p_send_packet(
-        f_get_rx_data(x mod 2 = 0),
-        clk,
-        eth_rx_data,
-        last_dummy,
-        eth_rx_valid,
-        eth_rx_ready
-      );
-
-      for i in 0 to 7 loop
+    if(G_USE_SIM_NETWORK = false) then
+      for i in 0 to 31 loop
         wait until rising_edge(clk);
       end loop;
-    end loop;
+
+      for x in 0 to 7 loop
+
+        p_send_packet(
+          f_get_rx_data(x mod 2 = 0),
+          clk,
+          eth_rx_data,
+          last_dummy,
+          eth_rx_valid,
+          eth_rx_ready
+        );
+
+        for i in 0 to 7 loop
+          wait until rising_edge(clk);
+        end loop;
+      end loop;
+    end if;
 
     for i in 0 to 999 loop
       wait until rising_edge(clk);
@@ -250,12 +262,12 @@ begin
 
         eth_tx_data    => eth_tx_data,
         eth_tx_err     => eth_tx_err,
-        eth_tx_en      => '0',
+        eth_tx_en      => eth_tx_en,
 
-        eth_rx_data    => open,
-        eth_rx_err     => open,
-        eth_rx_valid   => open,
-        eth_rx_ready   => '1'
+        eth_rx_data    => eth_rx_data,
+        eth_rx_err     => eth_rx_err,
+        eth_rx_valid   => eth_rx_valid,
+        eth_rx_ready   => eth_rx_ready
     );
   end generate gen_sim_network;
 
