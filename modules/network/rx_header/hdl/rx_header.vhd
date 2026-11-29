@@ -93,12 +93,20 @@ begin
     case(state_q) is
       when S_HEADER =>
         if(data_in_valid_q = '1') then
-          header_d <= header_q(K_HEADER_WIDTH-K_BYTE_WIDTH-1 downto 0) & data_in_q;
-          if(byte_cnt_q = K_BYTE_COUNT_TARGET) then
+          if(data_in_last_q = '1') then
+
             byte_cnt_d <= (others => '0');
-            state_d    <= S_PAYLOAD;
+
           else
-            byte_cnt_d <= byte_cnt_q + to_unsigned(1, K_BYTE_COUNT_WIDTH);
+
+            header_d <= header_q(K_HEADER_WIDTH-K_BYTE_WIDTH-1 downto 0) & data_in_q;
+            if(byte_cnt_q = K_BYTE_COUNT_TARGET) then
+              byte_cnt_d <= (others => '0');
+              state_d    <= S_PAYLOAD;
+            else
+              byte_cnt_d <= byte_cnt_q + to_unsigned(1, K_BYTE_COUNT_WIDTH);
+            end if;
+
           end if;
         end if;
 
