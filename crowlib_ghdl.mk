@@ -60,6 +60,6 @@ plugin_network: plugin_common
 	ghdl --vpi-compile $(GCC) -I$(NPCAP_PATH_ABS)/include                              \
                             -c $(CROWLIB_PATH_ABS)/plugins/sim_network/sim_network.c \
                             -o sim_network.o
-	ghdl --vpi-link $(GCC) common.o sim_network.o -L$(NPCAP_PATH_ABS)/Lib/x64 -lPacket -lwpcap -o sim_network.vpi
+	ghdl --vpi-link $(GCC) common.o sim_network.o -L$(NPCAP_PATH_ABS)/Lib/x64 -lPacket -lwpcap -lws2_32 -o sim_network.vpi
 
 plugins: plugin_display plugin_network

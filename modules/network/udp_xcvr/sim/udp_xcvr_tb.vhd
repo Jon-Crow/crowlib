@@ -250,7 +250,7 @@ begin
 
         eth_tx_data    => eth_tx_data,
         eth_tx_err     => eth_tx_err,
-        eth_tx_en      => eth_tx_en,
+        eth_tx_en      => '0',
 
         eth_rx_data    => open,
         eth_rx_err     => open,
