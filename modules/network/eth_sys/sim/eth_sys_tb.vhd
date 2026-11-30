@@ -1,0 +1,76 @@
+library ieee;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+library crowlib;
+  use crowlib.common_pkg.all;
+  use crowlib.network_pkg.all;
+  use crowlib.sim_pkg.all;
+use std.env.finish;
+
+entity eth_sys_tb is
+end entity eth_sys_tb;
+
+architecture eth_sys_tb_arch of eth_sys_tb is
+
+  signal clk          : std_logic;
+  signal rst          : std_logic;
+
+  signal eth_rx_data  : t_byte;
+  signal eth_rx_err   : std_logic;
+  signal eth_rx_valid : std_logic;
+  signal eth_rx_ready : std_logic;
+
+begin
+
+  process
+  begin
+    for i in 0 to 3 loop
+      wait until falling_edge(eth_rx_valid);
+      report "Packet #" & to_string(i+1) & " received.";
+    end loop;
+    for i in 0 to 999 loop
+      wait until rising_edge(clk);
+    end loop;
+    finish;
+  end process;
+
+  u_clk_and_rst : entity crowlib.clk_and_rst
+    generic map (
+      G_NUM_CLKS => 1,
+      G_CLK_PERS => (0 => 5 ns)
+    )
+    port map (
+      clks(0) => clk,
+      rsts(0) => rst
+  );
+
+  u_dut : entity crowlib.eth_sys
+    generic map (
+      G_MAC_ADDR => x"123456789ABC"
+    )
+    port map (
+      clk          => clk,
+      rst          => rst,
+
+      eth_rx_data  => eth_rx_data,
+      eth_rx_err   => eth_rx_err,
+      eth_rx_valid => eth_rx_valid,
+      eth_rx_ready => eth_rx_ready
+  );
+
+  u_sim_net : entity crowlib.sim_network
+    port map (
+      clk          => clk,
+      rst          => rst,
+
+      eth_tx_data  => (others => '0'),
+      eth_tx_err   => '0',
+      eth_tx_en    => '0',
+
+      eth_rx_data  => eth_rx_data,
+      eth_rx_err   => eth_rx_err,
+      eth_rx_valid => eth_rx_valid,
+      eth_rx_ready => eth_rx_ready
+  );
+
+end architecture eth_sys_tb_arch;

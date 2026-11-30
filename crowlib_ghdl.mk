@@ -43,7 +43,8 @@ analyze:: work_dir
        $(CROWLIB_PATH_ABS)/modules/network/tx_header/hdl/tx_ipv4_header.vhd              \
        $(CROWLIB_PATH_ABS)/modules/network/tx_header/hdl/tx_udp_header.vhd               \
        $(CROWLIB_PATH_ABS)/modules/network/tx_header/hdl/tx_dhcp_header.vhd              \
-       $(CROWLIB_PATH_ABS)/modules/network/udp_xcvr/hdl/udp_xcvr.vhd
+       $(CROWLIB_PATH_ABS)/modules/network/udp_xcvr/hdl/udp_xcvr.vhd                     \
+       $(CROWLIB_PATH_ABS)/modules/network/eth_sys/hdl/eth_sys.vhd
 
 plugin_common:
 	ghdl --vpi-compile $(GCC) -c $(CROWLIB_PATH_ABS)/plugins/common.c -o common.o

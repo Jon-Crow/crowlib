@@ -15,6 +15,7 @@
 #define MAX_PACKET_SIZE    (1500)
 #define MAX_IF_NAME_LENGTH (64)
 #define MAX_ADDR_LENGTH    (128)
+#define MAX_FILTER_LENGTH  (1024)
 
 typedef struct {
   u_char data[MAX_PACKET_SIZE];
@@ -25,16 +26,18 @@ typedef struct {
   t_packet *pkts;
   size_t   size;
   size_t   max;
+  size_t   limit;
 } t_packet_list;
 
-static t_packet_list* packet_list_new()
+static t_packet_list* packet_list_new(size_t limit)
 {
   t_packet_list *list = malloc(sizeof(t_packet_list));
   if(list == NULL)
     return NULL;
 
-  list->size = 0;
-  list->max  = 1;
+  list->size  = 0;
+  list->max   = 1;
+  list->limit = limit;
 
   list->pkts = malloc(list->max*sizeof(t_packet));
   if(list->pkts == NULL)
@@ -63,7 +66,9 @@ static bool packet_list_push(t_packet_list *list, t_packet *pkt)
   size_t new_size = list->size+1;
   if(new_size > list->max)
   {
-    size_t new_max  = list->max*2;
+    size_t new_max = max(list->max*2, list->limit);
+    if(new_max == list->max)
+      return false;
 
     t_packet *new_pkts = malloc(new_max*sizeof(t_packet));
     if(new_pkts == NULL)
@@ -133,7 +138,7 @@ static void packet_handler(u_char *param, const struct pcap_pkthdr *header, cons
   ltime=localtime(&local_tv_sec);
   strftime( timestr, sizeof timestr, "%H:%M:%S", ltime);
 
-  vpi_printf("%s,%.6d len:%d\n", timestr, header->ts.tv_usec, header->len);
+  //vpi_printf("%s,%.6d len:%d\n", timestr, header->ts.tv_usec, header->len);
 
   if(header->caplen > MAX_PACKET_SIZE)
   {
@@ -344,9 +349,21 @@ static int select_interface(char *dev_name)
   return choice;
 }
 
+static void select_filter(char *buff, size_t buff_len)
+{
+  buff[0] = '\0';
+  vpi_printf("Enter a filter (empty to skip): ");
+  if(fgets(buff, buff_len, stdin) != NULL)
+  {
+    size_t len = strlen(buff);
+    if(len > 0)
+      buff[len] = '\0';
+  }
+}
+
 static PLI_INT32 on_start(p_cb_data cb)
 {
-  rx_pkts = packet_list_new();
+  rx_pkts = packet_list_new(1024);
   if(rx_pkts == NULL)
   {
     vpi_printf("Failed to construct packet list.\n");
@@ -404,6 +421,25 @@ static PLI_INT32 on_start(p_cb_data cb)
   {
     vpi_printf("Failed to open pcap: %s\n", err_buff);
     return -1;
+  }
+
+  char filter[MAX_FILTER_LENGTH];
+  select_filter(filter, MAX_FILTER_LENGTH);
+
+  if(strlen(filter) > 0)
+  {
+    struct bpf_program prog;
+    if(pcap_compile(pcap, &prog, filter, 1, PCAP_NETMASK_UNKNOWN) == -1)
+    {
+      vpi_printf("Couldn't parse filter %s: %s\n", filter, pcap_geterr(pcap));
+      return -1;
+    }
+    if(pcap_setfilter(pcap, &prog) == -1)
+    {
+      vpi_printf("Couldn't set filter %s: %s\n", filter, pcap_geterr(pcap));
+      return -1;
+    }
+    pcap_freecode(&prog);
   }
 
   add_cb(cbValueChange, on_clock_edge, sig_clk, NULL);
