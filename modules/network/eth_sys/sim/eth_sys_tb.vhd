@@ -12,15 +12,23 @@ end entity eth_sys_tb;
 
 architecture eth_sys_tb_arch of eth_sys_tb is
 
-  signal clk          : std_logic;
-  signal rst          : std_logic;
+  signal clk            : std_logic;
+  signal rst            : std_logic;
 
-  signal eth_rx_data  : t_byte;
-  signal eth_rx_err   : std_logic;
-  signal eth_rx_valid : std_logic;
-  signal eth_rx_ready : std_logic;
+  signal eth_rx_data    : t_byte;
+  signal eth_rx_err     : std_logic;
+  signal eth_rx_valid   : std_logic;
+  signal eth_rx_ready   : std_logic;
+
+  signal udp_header     : t_udp_header;
+  signal udp_data       : t_byte;
+  signal udp_data_last  : std_logic;
+  signal udp_data_valid : std_logic;
+  signal udp_data_ready : std_logic;
 
 begin
+
+  udp_data_ready <= '1';
 
   process
   begin
@@ -55,22 +63,28 @@ begin
       eth_rx_data  => eth_rx_data,
       eth_rx_err   => eth_rx_err,
       eth_rx_valid => eth_rx_valid,
-      eth_rx_ready => eth_rx_ready
+      eth_rx_ready => eth_rx_ready,
+
+      udp_header     => udp_header,
+      udp_data       => udp_data,
+      udp_data_last  => udp_data_last,
+      udp_data_valid => udp_data_valid,
+      udp_data_ready => udp_data_ready
   );
 
   u_sim_net : entity crowlib.sim_network
     port map (
-      clk          => clk,
-      rst          => rst,
+      clk            => clk,
+      rst            => rst,
 
-      eth_tx_data  => (others => '0'),
-      eth_tx_err   => '0',
-      eth_tx_en    => '0',
+      eth_tx_data    => (others => '0'),
+      eth_tx_err     => '0',
+      eth_tx_en      => '0',
 
-      eth_rx_data  => eth_rx_data,
-      eth_rx_err   => eth_rx_err,
-      eth_rx_valid => eth_rx_valid,
-      eth_rx_ready => eth_rx_ready
+      eth_rx_data    => eth_rx_data,
+      eth_rx_err     => eth_rx_err,
+      eth_rx_valid   => eth_rx_valid,
+      eth_rx_ready   => eth_rx_ready
   );
 
 end architecture eth_sys_tb_arch;

@@ -11,13 +11,19 @@ entity eth_sys is
     G_MAC_ADDR : t_mac_addr := (others => '0')
   );
   port (
-    clk          : in  std_logic;
-    rst          : in  std_logic;
+    clk            : in  std_logic;
+    rst            : in  std_logic;
 
-    eth_rx_data  : in  t_byte;
-    eth_rx_err   : in  std_logic;
-    eth_rx_valid : in  std_logic;
-    eth_rx_ready : out std_logic
+    eth_rx_data    : in  t_byte;
+    eth_rx_err     : in  std_logic;
+    eth_rx_valid   : in  std_logic;
+    eth_rx_ready   : out std_logic;
+
+    udp_header     : out t_udp_header;
+    udp_data       : out t_byte;
+    udp_data_last  : out std_logic;
+    udp_data_valid : out std_logic;
+    udp_data_ready : in  std_logic
   );
 end entity eth_sys;
 
@@ -92,6 +98,12 @@ architecture eth_sys_arch of eth_sys is
   signal ipv4_header_out_d     : t_ipv4_header;
   signal ipv4_header_out_q     : t_ipv4_header;
 
+  signal udp_data_in           : t_byte;
+  signal udp_data_in_last      : std_logic;
+  signal udp_data_in_valid     : std_logic;
+  signal udp_data_in_ready     : std_logic;
+  signal udp_header_out_slv    : t_udp_header_slv;
+
 begin
 
   eth_rx_ready <= eth_rx_ready_int;
@@ -164,8 +176,8 @@ begin
   eth2_data_out_valid_d <= eth2_data_out_valid                       when eth2_data_out_ready = '1' else eth2_data_out_valid_q;
   eth2_header_out_d     <= f_slv_to_eth2_header(eth2_header_out_slv) when eth2_data_out_ready = '1' else eth2_header_out_q;
 
-  ipv4_data_in       <= eth2_data_out_q;
-  ipv4_data_in_last  <= eth2_data_out_last_q;
+  ipv4_data_in      <= eth2_data_out_q;
+  ipv4_data_in_last <= eth2_data_out_last_q;
 
   c_eth2_fsm : process(all)
   begin
@@ -237,11 +249,16 @@ begin
   ipv4_data_out_valid_d <= ipv4_data_out_valid                       when ipv4_data_out_ready = '1' else ipv4_data_out_valid_q;
   ipv4_header_out_d     <= f_slv_to_ipv4_header(ipv4_header_out_slv) when ipv4_data_out_ready = '1' else ipv4_header_out_q;
 
+  udp_data_in      <= ipv4_data_out_q;
+  udp_data_in_last <= ipv4_data_out_last_q;
+
   c_ipv4_fsm : process(all)
   begin
     ipv4_state_d <= ipv4_state_q;
 
     ipv4_data_out_ready <= '0';
+
+    udp_data_in_valid <= '0';
 
     case(ipv4_state_q) is
       when S_IDLE =>
@@ -264,6 +281,9 @@ begin
         if(ipv4_data_out_valid_q = '1' and ipv4_data_out_last_q = '1') then
           ipv4_state_d <= S_IDLE;
         end if;
+
+        ipv4_data_out_ready <= udp_data_in_ready;
+        udp_data_in_valid   <= ipv4_data_out_valid_q;
       
       when S_DROP =>
         if(ipv4_data_out_valid_q = '1' and ipv4_data_out_last_q = '1') then
@@ -275,6 +295,29 @@ begin
       when others => ipv4_state_d <= S_IDLE;
     end case;
   end process c_ipv4_fsm;
+
+  u_udp_rx : entity crowlib.rx_header
+    generic map (
+      G_HEADER_BYTES => K_UDP_HEADER_BYTES
+    )
+    port map (
+      clk            => clk,
+      rst            => rst,
+
+      data_in        => udp_data_in,
+      data_in_last   => udp_data_in_last,
+      data_in_valid  => udp_data_in_valid,
+      data_in_ready  => udp_data_in_ready,
+
+      data_out       => udp_data,
+      data_out_last  => udp_data_last,
+      data_out_valid => udp_data_valid,
+      data_out_ready => udp_data_ready,
+
+      header_out     => udp_header_out_slv
+  );
+
+  udp_header <= f_slv_to_udp_header(udp_header_out_slv);
 
   s_regs : process(clk)
   begin
