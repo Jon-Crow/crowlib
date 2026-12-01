@@ -46,6 +46,54 @@ package network_pkg is
   ) return t_eth2_header;
 
   --------------------------------------------------------------------------------
+  -- ARP
+  --------------------------------------------------------------------------------
+  constant K_ARP_HARDWARE_TYPE_WIDTH : natural := 16;
+  constant K_ARP_PROTOCOL_WIDTH      : natural := 16;
+  constant K_ARP_HARDWARE_SIZE_WIDTH : natural := 8;
+  constant K_ARP_PROTOCOL_SIZE_WIDTH : natural := 8;
+  constant K_ARP_OP_CODE_WIDTH       : natural := 16;
+
+  subtype t_arp_hw_type       is std_logic_vector(K_ARP_HARDWARE_TYPE_WIDTH-1 downto 0);
+  subtype t_arp_protocol      is std_logic_vector(K_ARP_PROTOCOL_WIDTH-1      downto 0);
+  subtype t_arp_hw_size       is std_logic_vector(K_ARP_HARDWARE_SIZE_WIDTH-1 downto 0);
+  subtype t_arp_protocol_size is std_logic_vector(K_ARP_PROTOCOL_SIZE_WIDTH-1 downto 0);
+  subtype t_arp_op_code       is std_logic_vector(K_ARP_OP_CODE_WIDTH-1       downto 0);
+
+  type t_arp_header is record
+    hw_type       : t_arp_hw_type;
+    protocol      : t_arp_protocol;
+    hw_size       : t_arp_hw_size;
+    protocol_size : t_arp_protocol_size;
+    op_code       : t_arp_op_code;
+    src_mac       : t_mac_addr;
+    src_ip        : t_ip_addr;
+    dst_mac       : t_mac_addr;
+    dst_ip        : t_ip_addr;
+  end record t_arp_header;
+
+  constant K_ARP_HEADER_DEFAULT : t_arp_header := (others => (others => '0'));
+
+  constant K_ARP_HEADER_WIDTH : natural := K_ARP_HARDWARE_TYPE_WIDTH +
+                                           K_ARP_PROTOCOL_WIDTH      +
+                                           K_ARP_HARDWARE_SIZE_WIDTH +
+                                           K_ARP_PROTOCOL_SIZE_WIDTH +
+                                           K_ARP_OP_CODE_WIDTH       +
+                                           2*K_MAC_ADDRESS_WIDTH     +
+                                           2*K_IP_ADDRESS_WIDTH;
+  constant K_ARP_HEADER_BYTES : natural := K_ARP_HEADER_WIDTH/K_BYTE_WIDTH;
+
+  subtype t_arp_header_slv is std_logic_vector(K_ARP_HEADER_WIDTH-1 downto 0);
+
+  function f_arp_header_to_slv(
+    hdr : t_arp_header
+  ) return t_arp_header_slv;
+
+  function f_slv_to_arp_header(
+    slv : t_arp_header_slv
+  ) return t_arp_header;
+
+  --------------------------------------------------------------------------------
   -- IPv4
   --------------------------------------------------------------------------------
   constant K_IPV4_VERSION_WIDTH         : natural := 4;
@@ -307,6 +355,59 @@ package body network_pkg is
 
     return hdr;
   end function f_slv_to_eth2_header;
+
+  --------------------------------------------------------------------------------
+  -- ARP
+  --------------------------------------------------------------------------------
+  function f_arp_header_to_slv(
+    hdr : t_arp_header
+  ) return t_arp_header_slv is
+  begin
+    return hdr.hw_type       &
+           hdr.protocol      &
+           hdr.hw_size       &
+           hdr.protocol_size &
+           hdr.op_code       &
+           hdr.src_mac       &
+           hdr.src_ip        &
+           hdr.dst_mac       &
+           hdr.dst_ip;
+  end function f_arp_header_to_slv;
+
+  function f_slv_to_arp_header(
+    slv : t_arp_header_slv
+  ) return t_arp_header is
+    variable hdr : t_arp_header := K_ARP_HEADER_DEFAULT;
+    variable idx : natural      := 0;
+  begin
+    hdr.dst_ip := slv(idx+K_IP_ADDRESS_WIDTH-1 downto idx);
+    idx := idx + K_IP_ADDRESS_WIDTH;
+
+    hdr.dst_mac := slv(idx+K_MAC_ADDRESS_WIDTH-1 downto idx);
+    idx := idx + K_MAC_ADDRESS_WIDTH;
+
+    hdr.src_ip := slv(idx+K_IP_ADDRESS_WIDTH-1 downto idx);
+    idx := idx + K_IP_ADDRESS_WIDTH;
+
+    hdr.src_mac := slv(idx+K_MAC_ADDRESS_WIDTH-1 downto idx);
+    idx := idx + K_MAC_ADDRESS_WIDTH;
+
+    hdr.op_code := slv(idx+K_ARP_OP_CODE_WIDTH-1 downto idx);
+    idx := idx + K_ARP_OP_CODE_WIDTH;
+
+    hdr.protocol_size := slv(idx+K_ARP_PROTOCOL_SIZE_WIDTH-1 downto idx);
+    idx := idx + K_ARP_PROTOCOL_SIZE_WIDTH;
+
+    hdr.hw_size := slv(idx+K_ARP_HARDWARE_SIZE_WIDTH-1 downto idx);
+    idx := idx + K_ARP_HARDWARE_SIZE_WIDTH;
+
+    hdr.protocol := slv(idx+K_ARP_PROTOCOL_WIDTH-1 downto idx);
+    idx := idx + K_ARP_PROTOCOL_WIDTH;
+
+    hdr.hw_type := slv(idx+K_ARP_HARDWARE_TYPE_WIDTH-1 downto idx);
+
+    return hdr;
+  end function f_slv_to_arp_header;
 
   --------------------------------------------------------------------------------
   -- IPv4

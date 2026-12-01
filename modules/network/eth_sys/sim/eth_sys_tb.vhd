@@ -20,6 +20,12 @@ architecture eth_sys_tb_arch of eth_sys_tb is
   signal eth_rx_valid   : std_logic;
   signal eth_rx_ready   : std_logic;
 
+  signal arp_header     : t_arp_header;
+  signal arp_data       : t_byte;
+  signal arp_data_last  : std_logic;
+  signal arp_data_valid : std_logic;
+  signal arp_data_ready : std_logic;
+
   signal udp_header     : t_udp_header;
   signal udp_data       : t_byte;
   signal udp_data_last  : std_logic;
@@ -28,6 +34,7 @@ architecture eth_sys_tb_arch of eth_sys_tb is
 
 begin
 
+  arp_data_ready <= '1';
   udp_data_ready <= '1';
 
   process
@@ -57,13 +64,19 @@ begin
       G_MAC_ADDR => x"123456789ABC"
     )
     port map (
-      clk          => clk,
-      rst          => rst,
+      clk            => clk,
+      rst            => rst,
 
-      eth_rx_data  => eth_rx_data,
-      eth_rx_err   => eth_rx_err,
-      eth_rx_valid => eth_rx_valid,
-      eth_rx_ready => eth_rx_ready,
+      eth_rx_data    => eth_rx_data,
+      eth_rx_err     => eth_rx_err,
+      eth_rx_valid   => eth_rx_valid,
+      eth_rx_ready   => eth_rx_ready,
+
+      arp_header     => arp_header,
+      arp_data       => arp_data,
+      arp_data_last  => arp_data_last,
+      arp_data_valid => arp_data_valid,
+      arp_data_ready => arp_data_ready,
 
       udp_header     => udp_header,
       udp_data       => udp_data,

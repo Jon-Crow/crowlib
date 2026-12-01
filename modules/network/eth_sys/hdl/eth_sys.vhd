@@ -19,6 +19,12 @@ entity eth_sys is
     eth_rx_valid   : in  std_logic;
     eth_rx_ready   : out std_logic;
 
+    arp_header     : out t_arp_header;
+    arp_data       : out t_byte;
+    arp_data_last  : out std_logic;
+    arp_data_valid : out std_logic;
+    arp_data_ready : in  std_logic;
+
     udp_header     : out t_udp_header;
     udp_data       : out t_byte;
     udp_data_last  : out std_logic;
@@ -78,6 +84,12 @@ architecture eth_sys_arch of eth_sys is
   signal eth2_header_out_slv   : t_eth2_header_slv;
   signal eth2_header_out_d     : t_eth2_header;
   signal eth2_header_out_q     : t_eth2_header;
+
+  signal arp_data_in           : t_byte;
+  signal arp_data_in_last      : std_logic;
+  signal arp_data_in_valid     : std_logic;
+  signal arp_data_in_ready     : std_logic;
+  signal arp_header_out_slv    : t_arp_header_slv;
 
   signal ipv4_data_in          : t_byte;
   signal ipv4_data_in_last     : std_logic;
@@ -222,6 +234,29 @@ begin
       when others => eth2_state_d <= S_IDLE;
     end case;
   end process c_eth2_fsm;
+
+  u_arp_rx : entity crowlib.rx_header
+    generic map (
+      G_HEADER_BYTES => K_ARP_HEADER_BYTES
+    )
+    port map (
+      clk            => clk,
+      rst            => rst,
+
+      data_in        => arp_data_in,
+      data_in_last   => arp_data_in_last,
+      data_in_valid  => arp_data_in_valid,
+      data_in_ready  => arp_data_in_ready,
+
+      data_out       => arp_data,
+      data_out_last  => arp_data_last,
+      data_out_valid => arp_data_valid,
+      data_out_ready => arp_data_ready,
+
+      header_out     => arp_header_out_slv
+  );
+
+  arp_header <= f_slv_to_arp_header(arp_header_out_slv);
 
   u_ipv4_rx : entity crowlib.rx_header
     generic map (
